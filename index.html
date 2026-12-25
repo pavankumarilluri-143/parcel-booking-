@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parcel Manager India</title>
+<meta name="claude:search" content="Parcel booking and tracking app for India. Book parcels between Indian cities, track status, and see a daily dashboard of total amount, driver amount and profit. Works on phone and desktop, data saved on the device with CSV and backup export. Requires login with a mobile number and password.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#667085;--ac:#0f766e;--bd:#e4e7ec;--ok:#16a34a;--bad:#dc2626;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111418;--card:#1a1f26;--tx:#eef1f5;--mu:#9aa4b2;--ac:#2dd4bf;--bd:#2b323c}}
+:root[data-theme="dark"]{--bg:#111418;--card:#1a1f26;--tx:#eef1f5;--mu:#9aa4b2;--ac:#2dd4bf;--bd:#2b323c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px;font-weight:700;font-size:18px}
+nav{display:flex;gap:6px;padding:0 12px 10px;overflow-x:auto}
+nav button{flex:1;white-space:nowrap;padding:9px 12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;cursor:pointer}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{max-width:900px;margin:0 auto;padding:0 12px 40px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat small{color:var(--mu);display:block}.stat b{font-size:22px}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{padding:11px 14px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}
+.btn.g{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{color:var(--mu);font-weight:600}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.tag{padding:2px 8px;border-radius:99px;background:var(--bd);font-size:12px}
+.bar{height:8px;background:var(--ac);border-radius:4px;min-width:2px}
+.tl{margin:10px 0 0;padding-left:18px;border-left:2px solid var(--ac)}
+.tl div{margin:0 0 8px 8px;font-size:14px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header style="display:flex;justify-content:space-between;align-items:center"><span>📦 Parcel Manager · India</span><button id="lo" class="btn g hide" style="margin:0;padding:7px 12px" onclick="logout()">Logout</button></header>
+<nav id="nav"></nav>
+<main id="v"></main>
+<script>
+var CITIES=["Mumbai","Delhi","Bengaluru","Hyderabad","Chennai","Kolkata","Pune","Ahmedabad","Jaipur","Lucknow","Surat","Kanpur","Nagpur","Indore","Bhopal","Patna","Vadodara","Ludhiana","Agra","Nashik","Coimbatore","Kochi","Visakhapatnam","Chandigarh","Guwahati","Bhubaneswar","Ranchi","Raipur","Dehradun","Thiruvananthapuram"];
+var ST=["Booked","Picked up","In transit","Out for delivery","Delivered"];
+var PAY=["Cash","UPI","Card","Bank transfer","To-Pay (receiver pays)"];
+var P=[],tab="dash",KEY="parcels_v1";
+try{P=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){P=[]}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}}
+function $(s){return document.querySelector(s)}
+function inr(n){return "₹"+(Number(n)||0).toLocaleString("en-IN")}
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function toast(m){var t=document.createElement("div");t.textContent=m;t.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ac);color:#fff;padding:12px 14px;border-radius:10px;text-align:center;z-index:9;font-weight:600";document.body.appendChild(t);setTimeout(function(){t.remove()},3500)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var TABS=[["dash","Dashboard"],["book","Book"],["track","Track"],["list","All parcels"],["data","Data"]];
+function nav(){$("#nav").innerHTML=TABS.map(function(t){return '<button class="'+(t[0]==tab?"on":"")+'" onclick="go(\''+t[0]+'\')">'+t[1]+"</button>"}).join("")}
+function go(t){tab=t;nav();render()}
+function opts(a,sel){return a.map(function(c){return "<option"+(c==sel?" selected":"")+">"+c+"</option>"}).join("")}
+function render(){if(!ME){$("#nav").innerHTML="";$("#lo").classList.add("hide");$("#v").innerHTML=authView();return}$("#lo").classList.remove("hide");var f={dash:dash,book:book,track:track,list:list,data:data}[tab];$("#v").innerHTML=f()}
+
+function dash(){
+ var days={},T=0,D=0;
+ P.forEach(function(p){var d=days[p.date]||(days[p.date]={n:0,t:0,d:0});d.n++;d.t+=p.total;d.d+=p.driver;T+=p.total;D+=p.driver});
+ var td=days[today()]||{n:0,t:0,d:0},keys=Object.keys(days).sort().reverse(),mx=Math.max(1,...keys.map(function(k){return days[k].t-days[k].d}));
+ var s=function(l,v,c){return '<div class="card stat"><small>'+l+'</small><b class="'+(c||"")+'">'+v+"</b></div>"};
+ return '<div class="grid">'+s("Today · parcels",td.n)+s("Today · total",inr(td.t))+s("Today · drivers",inr(td.d))+s("Today · profit",inr(td.t-td.d),td.t-td.d<0?"neg":"pos")+'</div>'+
+ '<div class="grid">'+s("All time · total",inr(T))+s("All time · drivers",inr(D))+s("All time · profit",inr(T-D),T-D<0?"neg":"pos")+s("Pending payments",inr(P.filter(function(p){return p.ps=="Pending"}).reduce(function(a,p){return a+p.total},0)))+s("Parcels",P.length)+'</div>'+
+ '<div class="card"><b>Day to day</b><div class="scroll"><table><tr><th>Date</th><th>Parcels</th><th>Total</th><th>Drivers</th><th>Profit</th><th></th></tr>'+
+ (keys.length?keys.map(function(k){var d=days[k],pr=d.t-d.d;return "<tr><td>"+k+"</td><td>"+d.n+"</td><td>"+inr(d.t)+"</td><td>"+inr(d.d)+'</td><td class="'+(pr<0?"neg":"pos")+'">'+inr(pr)+'</td><td style="width:90px"><div class="bar" style="width:'+Math.max(2,Math.round(Math.max(pr,0)/mx*100))+'%"></div></td></tr>'}).join(""):'<tr><td colspan="6">No bookings yet.</td></tr>')+"</table></div></div>"
+}
+
+function book(){
+ return '<div class="card"><b>New booking</b><form onsubmit="return add(event)">'+
+ '<div class="row"><div><label>Sender name</label><input name="sn" required></div><div><label>Sender phone</label><input name="sp" inputmode="tel" pattern="[0-9]{10}" placeholder="10 digits" required></div></div>'+
+ '<div class="row"><div><label>Receiver name</label><input name="rn" required></div><div><label>Receiver phone</label><input name="rp" inputmode="tel" pattern="[0-9]{10}" placeholder="10 digits" required></div></div>'+
+ '<div class="row"><div><label>From</label><input name="fr" list="c" required></div><div><label>To</label><input name="to" list="c" required></div></div><datalist id="c">'+opts(CITIES)+'</datalist>'+
+ '<div class="row"><div><label>Weight (kg)</label><input name="w" type="number" step="0.1" min="0.1" required></div><div><label>Date</label><input name="dt" type="date" value="'+today()+'" required></div></div>'+
+ '<div class="row"><div><label>Driver name</label><input name="dn" required></div><div><label>Driver vehicle no.</label><input name="vn" placeholder="MH12AB1234"></div></div>'+
+ '<div class="row"><div><label>Total amount (₹)</label><input name="tt" type="number" min="0" required oninput="pf()"></div><div><label>Driver amount (₹)</label><input name="da" type="number" min="0" required oninput="pf()"></div></div>'+
+ '<div class="row"><div><label>Payment type</label><select name="pt">'+opts(PAY)+'</select></div><div><label>Payment status</label><select name="ps">'+opts(["Paid","Pending"])+'</select></div></div><label>Note</label><input name="nt" placeholder="Optional note">'+'<label>Profit</label><div id="pf" class="stat"><b>₹0</b></div><button class="btn">Book parcel</button></form></div>'
+}
+function pf(){var f=document.forms[0];var p=(+f.tt.value||0)-(+f.da.value||0);$("#pf").innerHTML='<b class="'+(p<0?"neg":"pos")+'">'+inr(p)+"</b>"}
+function add(e){
+ e.preventDefault();var f=e.target,n=P.length?Math.max.apply(null,P.map(function(p){return+p.id.slice(3)}))+1:1001;
+ P.push({id:"PCL"+n,sn:f.sn.value,sp:f.sp.value,rn:f.rn.value,rp:f.rp.value,fr:f.fr.value,to:f.to.value,w:+f.w.value,date:f.dt.value,dn:f.dn.value,vn:f.vn.value,total:+f.tt.value,driver:+f.da.value,pt:f.pt.value,ps:f.ps.value,nt:f.nt.value,hist:[{s:"Booked",t:new Date().toISOString()}]});
+ save();toast("Booked! Tracking ID: PCL"+n);go("list");return false
+}
+
+var cur="";
+function track(){return '<div class="card"><b>Track a parcel</b><label>Tracking ID or receiver phone</label><input id="q" value="'+esc(cur)+'" placeholder="PCL1001" onkeydown="if(event.key==\'Enter\')find()"><button class="btn" onclick="find()">Track</button></div><div id="res">'+(cur?res(cur):"")+"</div>"}
+function find(){cur=$("#q").value.trim();$("#res").innerHTML=res(cur)}
+function res(q){
+ var p=P.filter(function(x){return x.id.toLowerCase()==q.toLowerCase()||x.rp==q});
+ if(!p.length)return '<div class="card">No parcel found.</div>';
+ return p.map(function(x){return '<div class="card"><b>'+x.id+'</b> · '+esc(x.fr)+" → "+esc(x.to)+'<br><small>To '+esc(x.rn)+" · Driver "+esc(x.dn)+'<br>Payment: '+esc(x.pt||"-")+" ("+esc(x.ps||"-")+")"+(x.nt?"<br>Note: "+esc(x.nt):"")+'</small><div class="tl">'+x.hist.map(function(h){return"<div><b>"+h.s+"</b><br><small>"+new Date(h.t).toLocaleString("en-IN")+"</small></div>"}).join("")+"</div></div>"}).join("")
+}
+
+function list(){
+ return '<div class="card"><b>All parcels</b><div class="scroll"><table><tr><th>ID</th><th>Date</th><th>Route</th><th>Driver</th><th>Total</th><th>Driver ₹</th><th>Profit</th><th>Payment</th><th>Note</th><th>Status</th></tr>'+
+ (P.length?P.slice().reverse().map(function(p){var s=p.hist[p.hist.length-1].s,i=P.indexOf(p),pr=p.total-p.driver;return"<tr><td>"+p.id+"</td><td>"+p.date+"</td><td>"+esc(p.fr)+" → "+esc(p.to)+"</td><td>"+esc(p.dn)+"</td><td>"+inr(p.total)+"</td><td>"+inr(p.driver)+'</td><td class="'+(pr<0?"neg":"pos")+'">'+inr(pr)+'</td><td>'+esc(p.pt||"")+(p.ps=="Pending"?' <span class="tag">Pending</span>':'')+'</td><td>'+esc(p.nt||"")+'</td><td><select onchange="st('+i+',this.value)">'+opts(ST,s)+'</select></td></tr>'}).join(""):'<tr><td colspan="10">No parcels yet.</td></tr>')+"</table></div></div>"
+}
+function st(i,s){if(P[i].hist[P[i].hist.length-1].s!=s){P[i].hist.push({s:s,t:new Date().toISOString()});save()}}
+
+function data(){
+ return '<div class="card"><b>Your data file</b><p style="color:var(--mu)">Data is saved on this device. Download a backup file to keep on your phone or PC, and import it on any other device to continue.</p>'+
+ '<button class="btn" onclick="expJ()">Download backup (.json)</button> <button class="btn g" onclick="expC()">Download Excel/CSV</button>'+
+ '<label>Import backup (.json)</label><input type="file" accept=".json" onchange="imp(this)"><button class="btn g" onclick="clr()">Delete all data</button></div>'
+}
+function dl(name,txt,type){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function expJ(){dl("parcels-"+today()+".json",JSON.stringify(P),"application/json")}
+function expC(){var h=["ID","Date","Sender","Sender phone","Receiver","Receiver phone","From","To","Weight kg","Driver","Vehicle","Total","Driver amount","Profit","Payment type","Payment status","Note","Status"];
+ var r=P.map(function(p){return[p.id,p.date,p.sn,p.sp,p.rn,p.rp,p.fr,p.to,p.w,p.dn,p.vn,p.total,p.driver,p.total-p.driver,p.pt,p.ps,p.nt,p.hist[p.hist.length-1].s].map(function(v){return'"'+String(v==null?"":v).replace(/"/g,'""')+'"'}).join(",")});
+ dl("parcels-"+today()+".csv",[h.join(",")].concat(r).join("\n"),"text/csv")}
+function imp(el){var f=el.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var a=JSON.parse(r.result);if(!Array.isArray(a))throw 0;P=a;save();toast("Imported "+a.length+" parcels");go("dash")}catch(e){toast("Invalid backup file")}};r.readAsText(f)}
+function clr(){if(window._c){P=[];save();window._c=0;go("dash")}else{window._c=1;toast("Tap 'Delete all data' once more to confirm. Download a backup first.")}}
+var AUTH=["9390559338"],UK="users_v1",SK="session_v1",mode="login",ME=null;
+function users(){try{return JSON.parse(localStorage.getItem(UK)||"{}")}catch(e){return{}}}
+try{ME=localStorage.getItem(SK)}catch(e){}
+if(ME&&AUTH.indexOf(ME)<0)ME=null;
+function hsh(s){if(window.crypto&&crypto.subtle){return crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)).then(function(b){return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")})}var h=5381;for(var i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return Promise.resolve("f"+h)}
+function tg(){mode=mode=="login"?"signup":"login";render()}
+function authView(){var su=mode=="signup";return '<div class="card" style="max-width:420px;margin:20px auto"><b>'+(su?"Create account":"Login")+'</b><form onsubmit="return doAuth(event)"><label>Mobile number</label><input name="ph" inputmode="tel" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit number" required><label>Password</label><input name="pw" type="password" minlength="6" required>'+(su?'<label>Confirm password</label><input name="pc" type="password" minlength="6" required>':'')+'<button class="btn" style="width:100%">'+(su?"Sign up":"Login")+'</button></form><p style="text-align:center;color:var(--mu)">'+(su?"Already have an account? ":"New here? ")+'<a href="#" onclick="tg();return false" style="color:var(--ac)">'+(su?"Login":"Sign up")+'</a></p></div>'}
+function doAuth(e){e.preventDefault();var f=e.target,ph=f.ph.value.trim(),pw=f.pw.value,U=users();
+ if(AUTH.indexOf(ph)<0){toast("This mobile number is not authorized.");return false}
+ if(mode=="signup"){if(U[ph]){toast("Account already exists. Please login.");mode="login";render();return false}
+  if(pw!=f.pc.value){toast("Passwords do not match.");return false}
+  var salt=String(Date.now())+String(Math.random()).slice(2);
+  hsh(salt+pw).then(function(h){U[ph]={s:salt,h:h};try{localStorage.setItem(UK,JSON.stringify(U))}catch(x){}enter(ph)})}
+ else{if(!U[ph]){toast("No account found. Please sign up.");mode="signup";render();return false}
+  hsh(U[ph].s+pw).then(function(h){if(h==U[ph].h)enter(ph);else toast("Wrong password.")})}
+ return false}
+function enter(ph){ME=ph;try{localStorage.setItem(SK,ph)}catch(e){}tab="dash";nav();render()}
+function logout(){ME=null;try{localStorage.removeItem(SK)}catch(e){}mode="login";render()}
+nav();render();
+</script>
+</body>
+</html>
